@@ -30,5 +30,14 @@ export async function registerRoutes(
     res.json(scan);
   });
 
+  app.delete(api.scans.delete.path, async (req, res) => {
+    const scan = await storage.getScan(Number(req.params.id));
+    if (!scan) {
+      return res.status(404).json({ message: 'Scan not found' });
+    }
+    await storage.deleteScan(Number(req.params.id));
+    res.status(204).send();
+  });
+
   return httpServer;
 }
