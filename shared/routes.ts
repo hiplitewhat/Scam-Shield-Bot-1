@@ -39,6 +39,13 @@ export const api = {
         404: errorSchemas.notFound,
       },
     },
+    deleteOld: {
+      method: 'DELETE' as const,
+      path: '/api/scans/cleanup/:daysOld',
+      responses: {
+        200: z.object({ deleted: z.number() }),
+      },
+    },
   },
 };
 

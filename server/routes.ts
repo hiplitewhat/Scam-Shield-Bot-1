@@ -39,5 +39,14 @@ export async function registerRoutes(
     res.status(204).send();
   });
 
+  app.delete(api.scans.deleteOld.path, async (req, res) => {
+    const daysOld = Number(req.params.daysOld);
+    if (isNaN(daysOld) || daysOld < 0) {
+      return res.status(400).json({ message: 'Invalid daysOld parameter' });
+    }
+    const deleted = await storage.deleteOldScans(daysOld);
+    res.json({ deleted });
+  });
+
   return httpServer;
 }
