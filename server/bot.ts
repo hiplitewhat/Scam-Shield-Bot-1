@@ -60,6 +60,39 @@ client.on("interactionCreate", async (interaction: Interaction) => {
       });
     }
   }
+
+  if (interaction.commandName === "scan-all") {
+    await interaction.deferReply();
+    try {
+      const guild = interaction.guild;
+      if (!guild) {
+        return await interaction.editReply({ content: "❌ Not in a guild" });
+      }
+
+      const channels = await guild.channels.fetch();
+      let totalScanned = 0;
+      const daysOld = interaction.options.getInteger("days") || 7;
+
+      for (const [, channel] of channels) {
+        if (channel && "messages" in channel) {
+          try {
+            const scanned = await scanOldMessages(channel.id, daysOld);
+            totalScanned += scanned;
+          } catch (err) {
+            console.error(`Failed to scan ${channel.name}:`, err);
+          }
+        }
+      }
+
+      await interaction.editReply({
+        content: `✅ Scanned all channels (last ${daysOld} days)\nTotal images processed: ${totalScanned}`,
+      });
+    } catch (error) {
+      await interaction.editReply({
+        content: `❌ Error: ${error instanceof Error ? error.message : "Failed to scan all channels"}`,
+      });
+    }
+  }
 });
 
 client.on("messageCreate", async (message: Message) => {
@@ -164,6 +197,15 @@ async function registerSlashCommands() {
     new SlashCommandBuilder()
       .setName("scan")
       .setDescription("Scan channel for old scam images")
+      .addIntegerOption((option) =>
+        option
+          .setName("days")
+          .setDescription("Scan last N days (default: 7)")
+          .setRequired(false)
+      ),
+    new SlashCommandBuilder()
+      .setName("scan-all")
+      .setDescription("Scan all server channels for old scam images")
       .addIntegerOption((option) =>
         option
           .setName("days")
