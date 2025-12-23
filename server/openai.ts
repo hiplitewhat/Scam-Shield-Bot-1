@@ -20,7 +20,11 @@ export async function analyzeText(text: string): Promise<{ isScam: boolean; expl
     });
 
     const data = await response.json();
-    const aiResponse = data?.result?.response || data?.response || "";
+    const aiResponse = data?.reply || data?.result?.response || data?.response || "";
+
+    if (!aiResponse) {
+      return { isScam: false, explanation: "No response from AI", confidence: 0 };
+    }
 
     try {
       return JSON.parse(aiResponse);
