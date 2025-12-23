@@ -8,6 +8,7 @@ export interface IStorage {
   getScan(id: number): Promise<Scan | undefined>;
   deleteScan(id: number): Promise<void>;
   deleteOldScans(daysOld: number): Promise<number>;
+  getOldScams(daysOld: number): Promise<Scan[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -33,6 +34,11 @@ export class DatabaseStorage implements IStorage {
     const cutoffDate = new Date(Date.now() - daysOld * 24 * 60 * 60 * 1000);
     const result = await db.delete(scans).where(lt(scans.createdAt, cutoffDate));
     return result.rowCount || 0;
+  }
+
+  async getOldScams(daysOld: number): Promise<Scan[]> {
+    const cutoffDate = new Date(Date.now() - daysOld * 24 * 60 * 60 * 1000);
+    return await db.select().from(scans).where(lt(scans.createdAt, cutoffDate));
   }
 }
 

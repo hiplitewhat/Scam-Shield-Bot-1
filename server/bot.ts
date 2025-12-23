@@ -38,11 +38,11 @@ async function processImage(message: Message, imageUrl: string) {
 
     if (!text || text.trim().length < 5) return;
 
-    // 2. Analyze with OpenAI
+    // 2. Analyze with Cloudflare AI
     const analysis = await analyzeText(text);
 
     // 3. Log to DB
-    await storage.createScan({
+    const scan = await storage.createScan({
       imageUrl: imageUrl,
       extractedText: text,
       analysisResult: analysis.explanation,
@@ -52,11 +52,19 @@ async function processImage(message: Message, imageUrl: string) {
       guildId: message.guildId,
     });
 
-    // 4. Action
+    // 4. Delete message if scam detected
     if (analysis.isScam && analysis.confidence > 80) {
-      await message.reply({
-        content: `⚠️ **Potential Scam Detected**\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`,
-      });
+      try {
+        await message.delete();
+        await message.channel.send({
+          content: `⚠️ **Scam Detected & Removed** (ID: ${scan.id})\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`,
+        });
+      } catch (deleteError) {
+        console.error("Could not delete message:", deleteError);
+        await message.reply({
+          content: `⚠️ **Potential Scam Detected**\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`,
+        });
+      }
     }
   } catch (error) {
     console.error("Error processing image:", error);
