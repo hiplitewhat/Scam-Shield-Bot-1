@@ -1,0 +1,72 @@
+import { Client, GatewayIntentBits, Partials, Message } from "discord.js";
+import { createWorker } from "tesseract.js";
+import { analyzeText } from "./openai";
+import { storage } from "./storage";
+
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+  ],
+  partials: [Partials.Message, Partials.Channel],
+});
+
+client.once("ready", () => {
+  console.log(`Logged in as ${client.user?.tag}!`);
+});
+
+client.on("messageCreate", async (message: Message) => {
+  if (message.author.bot) return;
+
+  // Check for image attachments
+  const imageAttachment = message.attachments.find((att) =>
+    att.contentType?.startsWith("image/")
+  );
+
+  if (imageAttachment) {
+    await processImage(message, imageAttachment.url);
+  }
+});
+
+async function processImage(message: Message, imageUrl: string) {
+  try {
+    // 1. OCR with Tesseract
+    const worker = await createWorker('eng');
+    const { data: { text } } = await worker.recognize(imageUrl);
+    await worker.terminate();
+
+    if (!text || text.trim().length < 5) return;
+
+    // 2. Analyze with OpenAI
+    const analysis = await analyzeText(text);
+
+    // 3. Log to DB
+    await storage.createScan({
+      imageUrl: imageUrl,
+      extractedText: text,
+      analysisResult: analysis.explanation,
+      isScam: analysis.isScam,
+      confidence: analysis.confidence,
+      channelId: message.channelId,
+      guildId: message.guildId,
+    });
+
+    // 4. Action
+    if (analysis.isScam && analysis.confidence > 80) {
+      await message.reply({
+        content: `⚠️ **Potential Scam Detected**\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`,
+      });
+    }
+  } catch (error) {
+    console.error("Error processing image:", error);
+  }
+}
+
+export function startBot() {
+  if (!process.env.DISCORD_TOKEN) {
+    console.log("DISCORD_TOKEN not set, skipping bot startup");
+    return;
+  }
+  client.login(process.env.DISCORD_TOKEN);
+}
