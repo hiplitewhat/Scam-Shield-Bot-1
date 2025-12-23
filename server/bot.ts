@@ -1,4 +1,4 @@
-import { Client, GatewayIntentBits, Partials, Message } from "discord.js";
+import { Client, GatewayIntentBits, Partials, Message, SlashCommandBuilder, REST, Routes, Interaction } from "discord.js";
 import { createWorker } from "tesseract.js";
 import { analyzeText } from "./openai";
 import { storage } from "./storage";
@@ -14,6 +14,52 @@ const client = new Client({
 
 client.once("ready", () => {
   console.log(`Logged in as ${client.user?.tag}!`);
+  registerSlashCommands();
+});
+
+client.on("interactionCreate", async (interaction: Interaction) => {
+  if (!interaction.isChatInputCommand()) return;
+
+  if (interaction.commandName === "scan") {
+    await interaction.deferReply();
+    try {
+      const daysOld = interaction.options.getInteger("days") || 7;
+      const scanned = await scanOldMessages(interaction.channelId!, daysOld);
+      await interaction.editReply({
+        content: `✅ Scanned last ${daysOld} days\nFound & processed: ${scanned} images`,
+      });
+    } catch (error) {
+      await interaction.editReply({
+        content: `❌ Error: ${error instanceof Error ? error.message : "Failed to scan"}`,
+      });
+    }
+  }
+
+  if (interaction.commandName === "scans") {
+    await interaction.deferReply();
+    try {
+      const scans = await storage.getScans();
+      const recent = scans.slice(0, 10);
+      const scamCount = scans.filter((s) => s.isScam).length;
+      const totalCount = scans.length;
+
+      const embed = {
+        title: "🛡️ Scam Detection Report",
+        description: `Total Scans: ${totalCount}\nScams Detected: ${scamCount}`,
+        fields: recent.map((scan) => ({
+          name: `Scan #${scan.id} ${scan.isScam ? "🚨" : "✅"}`,
+          value: `Confidence: ${scan.confidence}%\n${scan.analysisResult?.substring(0, 50) || "No analysis"}`,
+        })),
+        color: 0xff0000,
+      };
+
+      await interaction.editReply({ embeds: [embed] });
+    } catch (error) {
+      await interaction.editReply({
+        content: `❌ Error: ${error instanceof Error ? error.message : "Failed to fetch scans"}`,
+      });
+    }
+  }
 });
 
 client.on("messageCreate", async (message: Message) => {
@@ -109,6 +155,37 @@ export async function scanOldMessages(
   }
 
   return scanned;
+}
+
+async function registerSlashCommands() {
+  if (!process.env.DISCORD_TOKEN || !client.user) return;
+
+  const commands = [
+    new SlashCommandBuilder()
+      .setName("scan")
+      .setDescription("Scan channel for old scam images")
+      .addIntegerOption((option) =>
+        option
+          .setName("days")
+          .setDescription("Scan last N days (default: 7)")
+          .setRequired(false)
+      ),
+    new SlashCommandBuilder()
+      .setName("scans")
+      .setDescription("Show recent scam detection report"),
+  ];
+
+  const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
+
+  try {
+    console.log("Registering slash commands...");
+    await rest.put(Routes.applicationCommands(client.user.id), {
+      body: commands.map((cmd) => cmd.toJSON()),
+    });
+    console.log("Slash commands registered!");
+  } catch (error) {
+    console.error("Failed to register slash commands:", error);
+  }
 }
 
 export function startBot() {
