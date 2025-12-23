@@ -2,7 +2,7 @@ import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
-import { startBot } from "./bot";
+import { startBot, scanOldMessages } from "./bot";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -46,6 +46,20 @@ export async function registerRoutes(
     }
     const deleted = await storage.deleteOldScans(daysOld);
     res.json({ deleted });
+  });
+
+  app.post('/api/scan-old-messages', async (req, res) => {
+    try {
+      const { channelId, daysOld = 7 } = req.body;
+      if (!channelId) {
+        return res.status(400).json({ message: 'channelId is required' });
+      }
+      const scanned = await scanOldMessages(channelId, daysOld);
+      res.json({ scanned });
+    } catch (error) {
+      console.error("Error scanning old messages:", error);
+      res.status(500).json({ message: error instanceof Error ? error.message : 'Failed to scan messages' });
+    }
   });
 
   return httpServer;

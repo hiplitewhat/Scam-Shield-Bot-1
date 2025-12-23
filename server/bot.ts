@@ -71,6 +71,46 @@ async function processImage(message: Message, imageUrl: string) {
   }
 }
 
+export async function scanOldMessages(
+  channelId: string,
+  daysOld: number = 7
+): Promise<number> {
+  const channel = await client.channels.fetch(channelId).catch(() => null);
+  if (!channel || !("messages" in channel)) {
+    throw new Error("Invalid channel or cannot access messages");
+  }
+
+  const cutoffDate = new Date(Date.now() - daysOld * 24 * 60 * 60 * 1000);
+  let scanned = 0;
+  let lastId: string | undefined;
+
+  // Fetch messages in batches
+  while (true) {
+    const options = { limit: 100 } as any;
+    if (lastId) options.before = lastId;
+
+    const messages = await channel.messages.fetch(options).catch(() => null);
+    if (!messages || messages.size === 0) break;
+
+    for (const msg of messages.values()) {
+      if (msg.createdAt < cutoffDate) return scanned;
+
+      const imageAttachment = msg.attachments.find((att) =>
+        att.contentType?.startsWith("image/")
+      );
+
+      if (imageAttachment) {
+        await processImage(msg, imageAttachment.url);
+        scanned++;
+      }
+
+      lastId = msg.id;
+    }
+  }
+
+  return scanned;
+}
+
 export function startBot() {
   if (!process.env.DISCORD_TOKEN) {
     console.log("DISCORD_TOKEN not set, skipping bot startup");
