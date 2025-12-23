@@ -10,28 +10,40 @@ export async function analyzeText(text: string): Promise<{ isScam: boolean; expl
         messages: [
           {
             role: "user",
-            content: `Analyze this text for scams and return JSON: { "isScam": boolean, "confidence": number (0-100), "explanation": string }\n\nText: ${text}`,
+            content: `Analyze this text for scams. Return ONLY valid JSON (no markdown, no explanation): { "isScam": boolean, "confidence": number (0-100), "explanation": string (max 100 chars) }\n\nText: ${text}`,
             username: "ScamDetector",
           },
         ],
-        system: "You are a scam detection expert. Analyze text and return JSON responses.",
+        system: "You are a scam detection expert. Return only valid JSON, no markdown or extra text.",
         model: "@cf/meta/llama-3-8b-instruct",
       }),
     });
 
     const data = await response.json();
-    const aiResponse = data?.reply || data?.result?.response || data?.response || "";
+    let aiResponse = data?.reply || data?.result?.response || data?.response || "";
 
     if (!aiResponse) {
       return { isScam: false, explanation: "No response from AI", confidence: 0 };
     }
 
+    // Extract JSON from response (may be wrapped in markdown)
+    let jsonStr = aiResponse;
+    const jsonMatch = aiResponse.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      jsonStr = jsonMatch[0];
+    }
+
     try {
-      return JSON.parse(aiResponse);
+      const result = JSON.parse(jsonStr);
+      return {
+        isScam: result.isScam ?? false,
+        explanation: (result.explanation || "").substring(0, 200),
+        confidence: Math.min(100, Math.max(0, result.confidence ?? 50)),
+      };
     } catch {
       return {
         isScam: aiResponse.toLowerCase().includes("scam") || aiResponse.toLowerCase().includes("phish"),
-        explanation: aiResponse.substring(0, 100),
+        explanation: aiResponse.substring(0, 200),
         confidence: 50,
       };
     }
