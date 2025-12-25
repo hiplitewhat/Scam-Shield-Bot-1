@@ -84,6 +84,20 @@ client.on("interactionCreate", async (interaction: Interaction) => {
     }
   }
 
+  if (interaction.commandName === "refresh-commands") {
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      await registerSlashCommands();
+      await interaction.editReply({
+        content: "✅ Commands have been refreshed and re-registered!",
+      });
+    } catch (error) {
+      await interaction.editReply({
+        content: `❌ Error: ${error instanceof Error ? error.message : "Failed to refresh commands"}`,
+      });
+    }
+  }
+
   if (interaction.commandName === "scan-all") {
     await interaction.deferReply();
     try {
@@ -284,16 +298,24 @@ async function registerSlashCommands() {
           .setDescription("The channel to log alerts to")
           .setRequired(true)
       ),
+    new SlashCommandBuilder()
+      .setName("refresh-commands")
+      .setDescription("Delete and re-register all slash commands"),
   ];
 
   const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
 
   try {
-    console.log("Registering slash commands...");
+    console.log("Refreshing slash commands...");
+    // 1. Delete existing commands (optional but good for a full refresh)
+    await rest.put(Routes.applicationCommands(client.user.id), { body: [] });
+    console.log("Deleted old commands.");
+
+    // 2. Re-register commands
     await rest.put(Routes.applicationCommands(client.user.id), {
       body: commands.map((cmd) => cmd.toJSON()),
     });
-    console.log("Slash commands registered!");
+    console.log("Slash commands re-registered!");
   } catch (error) {
     console.error("Failed to register slash commands:", error);
   }
