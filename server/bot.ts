@@ -61,6 +61,29 @@ client.on("interactionCreate", async (interaction: Interaction) => {
     }
   }
 
+  if (interaction.commandName === "set-log-channel") {
+    await interaction.deferReply();
+    try {
+      const channel = interaction.options.getChannel("channel");
+      if (!channel || !interaction.guildId) {
+        return await interaction.editReply({ content: "❌ Invalid channel or guild" });
+      }
+
+      await storage.setGuildConfig({
+        guildId: interaction.guildId,
+        logChannelId: channel.id,
+      });
+
+      await interaction.editReply({
+        content: `✅ Log channel updated to <#${channel.id}>`,
+      });
+    } catch (error) {
+      await interaction.editReply({
+        content: `❌ Error: ${error instanceof Error ? error.message : "Failed to set log channel"}`,
+      });
+    }
+  }
+
   if (interaction.commandName === "scan-all") {
     await interaction.deferReply();
     try {
@@ -142,9 +165,34 @@ async function processImage(message: Message, imageUrl: string) {
         if (hasPermission && message.deletable) {
           await message.delete();
           console.log(`[BOT] Successfully deleted message ${message.id}`);
-          await message.channel.send({
-            content: `🛡️ **Scam Auto-Removed** (ID: ${scan.id})\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`,
-          });
+          
+          const response = `🛡️ **Scam Auto-Removed** (ID: ${scan.id})\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`;
+          
+          await message.channel.send({ content: response });
+
+          // Send to log channel if configured
+          if (guild) {
+            const config = await storage.getGuildConfig(guild.id);
+            if (config?.logChannelId) {
+              const logChannel = await guild.channels.fetch(config.logChannelId).catch(() => null);
+              if (logChannel && "send" in logChannel) {
+                const logEmbed = {
+                  title: "🚨 Scam Alert - Message Removed",
+                  description: analysis.explanation,
+                  color: 0xff0000,
+                  fields: [
+                    { name: "User", value: message.author.tag, inline: true },
+                    { name: "Channel", value: `<#${message.channelId}>`, inline: true },
+                    { name: "Confidence", value: `${analysis.confidence}%`, inline: true },
+                    { name: "Scan ID", value: `${scan.id}`, inline: true },
+                  ],
+                  image: { url: imageUrl },
+                  timestamp: new Date().toISOString(),
+                };
+                await (logChannel as any).send({ embeds: [logEmbed] });
+              }
+            }
+          }
         } else {
           console.log(`[BOT] Cannot delete message ${message.id}. Permission: ${hasPermission}, Deletable: ${message.deletable}`);
           await message.reply({
@@ -227,6 +275,15 @@ async function registerSlashCommands() {
     new SlashCommandBuilder()
       .setName("scans")
       .setDescription("Show recent scam detection report"),
+    new SlashCommandBuilder()
+      .setName("set-log-channel")
+      .setDescription("Set the channel where scam alerts will be logged")
+      .addChannelOption((option) =>
+        option
+          .setName("channel")
+          .setDescription("The channel to log alerts to")
+          .setRequired(true)
+      ),
   ];
 
   const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);

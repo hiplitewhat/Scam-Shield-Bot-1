@@ -14,10 +14,19 @@ export const scans = pgTable("scans", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const guildConfigs = pgTable("guild_configs", {
+  guildId: text("guild_id").primaryKey(),
+  logChannelId: text("log_channel_id"),
+});
+
 export const insertScanSchema = createInsertSchema(scans).omit({ 
   id: true, 
   createdAt: true 
 });
 
+export const insertGuildConfigSchema = createInsertSchema(guildConfigs);
+
 export type Scan = typeof scans.$inferSelect;
 export type InsertScan = z.infer<typeof insertScanSchema>;
+export type GuildConfig = typeof guildConfigs.$inferSelect;
+export type InsertGuildConfig = z.infer<typeof insertGuildConfigSchema>;
