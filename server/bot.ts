@@ -132,17 +132,20 @@ async function processImage(message: Message, imageUrl: string) {
     });
 
     // 4. Delete message if scam detected
-    if (analysis.isScam && analysis.confidence > 80) {
+    if (analysis.isScam && analysis.confidence >= 80) {
       try {
-        await message.delete();
-        await message.channel.send({
-          content: `⚠️ **Scam Detected & Removed** (ID: ${scan.id})\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`,
-        });
+        if (message.deletable) {
+          await message.delete();
+          await message.channel.send({
+            content: `🛡️ **Scam Auto-Removed** (ID: ${scan.id})\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`,
+          });
+        } else {
+          await message.reply({
+            content: `⚠️ **Potential Scam Detected** (I lack permission to delete)\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`,
+          });
+        }
       } catch (deleteError) {
         console.error("Could not delete message:", deleteError);
-        await message.reply({
-          content: `⚠️ **Potential Scam Detected**\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`,
-        });
       }
     }
   } catch (error) {
