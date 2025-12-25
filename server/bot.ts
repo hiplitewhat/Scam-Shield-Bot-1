@@ -135,16 +135,20 @@ async function processImage(message: Message, imageUrl: string) {
     if (analysis.isScam && analysis.confidence >= 80) {
       console.log(`[BOT] Scam detected with ${analysis.confidence}% confidence. Attempting deletion...`);
       try {
-        if (message.deletable) {
+        const guild = message.guild;
+        const botMember = guild?.members.me;
+        const hasPermission = botMember?.permissions.has("ManageMessages");
+
+        if (hasPermission && message.deletable) {
           await message.delete();
           console.log(`[BOT] Successfully deleted message ${message.id}`);
           await message.channel.send({
             content: `🛡️ **Scam Auto-Removed** (ID: ${scan.id})\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`,
           });
         } else {
-          console.log(`[BOT] Message ${message.id} is not deletable (lack permissions)`);
+          console.log(`[BOT] Cannot delete message ${message.id}. Permission: ${hasPermission}, Deletable: ${message.deletable}`);
           await message.reply({
-            content: `⚠️ **Potential Scam Detected** (I lack permission to delete)\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`,
+            content: `⚠️ **Potential Scam Detected**\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}\n*Note: I lack "Manage Messages" permission to auto-remove.*`,
           });
         }
       } catch (deleteError) {
