@@ -96,7 +96,7 @@ client.on("interactionCreate", async (interaction: Interaction) => {
       let totalScanned = 0;
       const daysOld = interaction.options.getInteger("days") || 7;
 
-      for (const [, channel] of channels) {
+      for (const [, channel] of Array.from(channels)) {
         if (channel && "messages" in channel) {
           try {
             const scanned = await scanOldMessages(channel.id, daysOld);
@@ -122,7 +122,7 @@ client.on("messageCreate", async (message: Message) => {
   if (message.author.bot) return;
 
   // Check for image attachments
-  const imageAttachment = message.attachments.find((att) =>
+  const imageAttachment = message.attachments.find((att: any) =>
     att.contentType?.startsWith("image/")
   );
 
@@ -229,12 +229,12 @@ export async function scanOldMessages(
     if (lastId) options.before = lastId;
 
     const messages = await channel.messages.fetch(options).catch(() => null);
-    if (!messages || messages.size === 0) break;
+    if (!messages || !("size" in messages) || (messages as any).size === 0) break;
 
-    for (const msg of messages.values()) {
+    for (const msg of (messages as any).values()) {
       if (msg.createdAt < cutoffDate) return scanned;
 
-      const imageAttachment = msg.attachments.find((att) =>
+      const imageAttachment = msg.attachments.find((att: any) =>
         att.contentType?.startsWith("image/")
       );
 
