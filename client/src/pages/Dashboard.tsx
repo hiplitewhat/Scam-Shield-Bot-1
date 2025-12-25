@@ -1,16 +1,57 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useScans } from "@/hooks/use-scans";
 import { ScanCard } from "@/components/ScanCard";
 import { ScanDetailsDialog } from "@/components/ScanDetailsDialog";
-import { Shield, Search, Filter, RefreshCcw, Activity } from "lucide-react";
+import { Shield, Search, Filter, RefreshCcw, Activity, Settings, Bell } from "lucide-react";
 import { Scan } from "@shared/schema";
 import { motion, AnimatePresence } from "framer-motion";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
 export default function Dashboard() {
   const { data: scans, isLoading, isError } = useScans();
   const [selectedScan, setSelectedScan] = useState<Scan | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [filter, setFilter] = useState<"all" | "scam" | "safe">("all");
+  const [logChannelId, setLogChannelId] = useState("");
+  const [isUpdatingConfig, setIsUpdatingConfig] = useState(false);
+  const { toast } = useToast();
+
+  // For demo/simplicity we'll use a hardcoded guild ID or first one from scans
+  const guildId = scans?.find(s => s.guildId)?.guildId || "default";
+
+  useEffect(() => {
+    if (guildId !== "default") {
+      fetch(`/api/config/${guildId}`)
+        .then(res => res.json())
+        .then(data => setLogChannelId(data.logChannelId || ""));
+    }
+  }, [guildId]);
+
+  const handleUpdateConfig = async () => {
+    if (!guildId) return;
+    setIsUpdatingConfig(true);
+    try {
+      await apiRequest("POST", "/api/config", {
+        guildId,
+        logChannelId
+      });
+      toast({
+        title: "Configuration Updated",
+        description: "Log channel ID has been saved successfully.",
+      });
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: "Update Failed",
+        description: "Could not save log channel configuration.",
+      });
+    } finally {
+      setIsUpdatingConfig(false);
+    }
+  };
 
   const filteredScans = scans?.filter(scan => {
     const matchesSearch = 
@@ -94,44 +135,76 @@ export default function Dashboard() {
         </header>
 
         {/* Filters & Search */}
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center justify-between">
-          <div className="relative flex-1 sm:max-w-md">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Search extracted text or IDs..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-card/50 py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary backdrop-blur-sm transition-all"
-            />
+        <div className="mb-8 flex flex-col gap-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center justify-between">
+            <div className="relative flex-1 sm:max-w-md">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="text"
+                placeholder="Search extracted text or IDs..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-card/50 py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary backdrop-blur-sm transition-all"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="flex rounded-lg border border-white/10 bg-card/50 p-1 backdrop-blur-sm">
+                <button
+                  onClick={() => setFilter("all")}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-all ${
+                    filter === "all" ? "bg-white/10 text-white shadow-sm" : "text-muted-foreground hover:text-white"
+                  }`}
+                >
+                  All
+                </button>
+                <button
+                  onClick={() => setFilter("scam")}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-all ${
+                    filter === "scam" ? "bg-red-500/20 text-red-400 shadow-sm" : "text-muted-foreground hover:text-red-400"
+                  }`}
+                >
+                  Threats
+                </button>
+                <button
+                  onClick={() => setFilter("safe")}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-all ${
+                    filter === "safe" ? "bg-green-500/20 text-green-400 shadow-sm" : "text-muted-foreground hover:text-green-400"
+                  }`}
+                >
+                  Safe
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="flex rounded-lg border border-white/10 bg-card/50 p-1 backdrop-blur-sm">
-              <button
-                onClick={() => setFilter("all")}
-                className={`rounded-md px-3 py-1.5 text-sm font-medium transition-all ${
-                  filter === "all" ? "bg-white/10 text-white shadow-sm" : "text-muted-foreground hover:text-white"
-                }`}
-              >
-                All
-              </button>
-              <button
-                onClick={() => setFilter("scam")}
-                className={`rounded-md px-3 py-1.5 text-sm font-medium transition-all ${
-                  filter === "scam" ? "bg-red-500/20 text-red-400 shadow-sm" : "text-muted-foreground hover:text-red-400"
-                }`}
-              >
-                Threats
-              </button>
-              <button
-                onClick={() => setFilter("safe")}
-                className={`rounded-md px-3 py-1.5 text-sm font-medium transition-all ${
-                  filter === "safe" ? "bg-green-500/20 text-green-400 shadow-sm" : "text-muted-foreground hover:text-green-400"
-                }`}
-              >
-                Safe
-              </button>
+          {/* Config Panel */}
+          <div className="rounded-xl border border-white/10 bg-card/30 p-4 backdrop-blur-sm">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
+                <Settings className="h-4 w-4" />
+                <span>Alert Configuration</span>
+              </div>
+              <div className="flex flex-1 items-center gap-2">
+                <div className="relative flex-1">
+                  <Bell className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    placeholder="Discord Log Channel ID..."
+                    value={logChannelId}
+                    onChange={(e) => setLogChannelId(e.target.value)}
+                    className="pl-10 h-9 bg-background/50 border-white/5"
+                    data-testid="input-log-channel"
+                  />
+                </div>
+                <Button 
+                  size="sm" 
+                  onClick={handleUpdateConfig}
+                  disabled={isUpdatingConfig}
+                  data-testid="button-save-config"
+                >
+                  {isUpdatingConfig ? "Saving..." : "Save Log Channel"}
+                </Button>
+              </div>
             </div>
           </div>
         </div>

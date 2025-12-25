@@ -62,5 +62,15 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/config/:guildId", async (req, res) => {
+    const config = await storage.getGuildConfig(req.params.guildId);
+    res.json(config || { guildId: req.params.guildId, logChannelId: null });
+  });
+
+  app.post("/api/config", async (req, res) => {
+    const config = await storage.setGuildConfig(req.body);
+    res.json(config);
+  });
+
   return httpServer;
 }
