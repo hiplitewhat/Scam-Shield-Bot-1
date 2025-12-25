@@ -45,10 +45,12 @@ export async function analyzeText(text: string): Promise<{ isScam: boolean; expl
         confidence: Math.min(100, Math.max(0, result.confidence ?? 50)),
       };
     } catch {
+      const lowerResponse = aiResponse.toLowerCase();
+      const isLikelyScam = (lowerResponse.includes('"isscam": true') || lowerResponse.includes("'isscam': true") || lowerResponse.includes("isscam: true"));
       return {
-        isScam: aiResponse.toLowerCase().includes("scam") || aiResponse.toLowerCase().includes("phish"),
+        isScam: isLikelyScam,
         explanation: aiResponse.substring(0, 200),
-        confidence: 50,
+        confidence: isLikelyScam ? 75 : 0,
       };
     }
   } catch (error) {
