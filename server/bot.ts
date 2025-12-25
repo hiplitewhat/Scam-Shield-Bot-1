@@ -133,20 +133,25 @@ async function processImage(message: Message, imageUrl: string) {
 
     // 4. Delete message if scam detected
     if (analysis.isScam && analysis.confidence >= 80) {
+      console.log(`[BOT] Scam detected with ${analysis.confidence}% confidence. Attempting deletion...`);
       try {
         if (message.deletable) {
           await message.delete();
+          console.log(`[BOT] Successfully deleted message ${message.id}`);
           await message.channel.send({
             content: `🛡️ **Scam Auto-Removed** (ID: ${scan.id})\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`,
           });
         } else {
+          console.log(`[BOT] Message ${message.id} is not deletable (lack permissions)`);
           await message.reply({
             content: `⚠️ **Potential Scam Detected** (I lack permission to delete)\nConfidence: ${analysis.confidence}%\nReason: ${analysis.explanation}`,
           });
         }
       } catch (deleteError) {
-        console.error("Could not delete message:", deleteError);
+        console.error("[BOT] Could not delete message:", deleteError);
       }
+    } else {
+      console.log(`[BOT] Analysis complete: isScam=${analysis.isScam}, confidence=${analysis.confidence}. No deletion required.`);
     }
   } catch (error) {
     console.error("Error processing image:", error);
