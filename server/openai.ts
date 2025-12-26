@@ -10,11 +10,11 @@ export async function analyzeText(text: string): Promise<{ isScam: boolean; expl
         messages: [
           {
             role: "user",
-            content: `Analyze this text for MONEY/FINANCIAL scams only (e.g., fake payment requests, cryptocurrency schemes, investment fraud, money theft). Ignore other types of scams. Return ONLY valid JSON (no markdown, no explanation): { "isScam": boolean, "confidence": number (0-100), "explanation": string (max 100 chars) }\n\nText: ${text}`,
-            username: "MoneyScamDetector",
+            content: `Analyze this text for scams. Return ONLY valid JSON (no markdown, no explanation): { "isScam": boolean, "confidence": number (0-100), "explanation": string (max 100 chars) }\n\nText: ${text}`,
+            username: "ScamDetector",
           },
         ],
-        system: "You are a financial scam detection expert. Only identify money-related scams (payment theft, crypto fraud, investment schemes, etc). Return only valid JSON, no markdown or extra text.",
+        system: "You are a scam detection expert. Return only valid JSON, no markdown or extra text.",
         model: "@cf/meta/llama-3-8b-instruct",
       }),
     });
@@ -39,8 +39,15 @@ export async function analyzeText(text: string): Promise<{ isScam: boolean; expl
 
     try {
       const result = JSON.parse(jsonStr);
+      const isMoney = (result.explanation || "").toLowerCase().includes("money") || 
+                     (result.explanation || "").toLowerCase().includes("payment") ||
+                     (result.explanation || "").toLowerCase().includes("financial") ||
+                     (result.explanation || "").toLowerCase().includes("crypto") ||
+                     (result.explanation || "").toLowerCase().includes("bank") ||
+                     (result.explanation || "").toLowerCase().includes("steal");
+      
       return {
-        isScam: result.isScam ?? false,
+        isScam: (result.isScam ?? false) && isMoney,
         explanation: (result.explanation || "").substring(0, 200),
         confidence: Math.min(100, Math.max(0, result.confidence ?? 50)),
       };
@@ -50,14 +57,26 @@ export async function analyzeText(text: string): Promise<{ isScam: boolean; expl
       
       try {
         const parsed = JSON.parse(aiResponse);
+        const isMoney = (parsed.explanation || "").toLowerCase().includes("money") || 
+                       (parsed.explanation || "").toLowerCase().includes("payment") ||
+                       (parsed.explanation || "").toLowerCase().includes("financial") ||
+                       (parsed.explanation || "").toLowerCase().includes("crypto") ||
+                       (parsed.explanation || "").toLowerCase().includes("bank") ||
+                       (parsed.explanation || "").toLowerCase().includes("steal");
         return {
-          isScam: parsed.isScam ?? isLikelyScam,
+          isScam: (parsed.isScam ?? isLikelyScam) && isMoney,
           explanation: (parsed.explanation || aiResponse).substring(0, 200),
           confidence: Math.min(100, Math.max(0, parsed.confidence ?? (isLikelyScam ? 75 : 0))),
         };
       } catch {
+        const isMoney = aiResponse.toLowerCase().includes("money") || 
+                       aiResponse.toLowerCase().includes("payment") ||
+                       aiResponse.toLowerCase().includes("financial") ||
+                       aiResponse.toLowerCase().includes("crypto") ||
+                       aiResponse.toLowerCase().includes("bank") ||
+                       aiResponse.toLowerCase().includes("steal");
         return {
-          isScam: isLikelyScam,
+          isScam: isLikelyScam && isMoney,
           explanation: aiResponse.substring(0, 200),
           confidence: isLikelyScam ? 75 : 0,
         };
