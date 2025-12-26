@@ -169,7 +169,7 @@ async function processImage(message: Message, imageUrl: string) {
     });
 
     // 4. Delete message if scam detected
-    if (analysis.isScam && analysis.confidence >= 95) {
+    if (analysis.isScam && analysis.confidence >= 5) {
       console.log(`[BOT] Scam detected with ${analysis.confidence}% confidence. Attempting deletion...`);
       try {
         const guild = message.guild;
