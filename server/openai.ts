@@ -10,11 +10,11 @@ export async function analyzeText(text: string): Promise<{ isScam: boolean; expl
         messages: [
           {
             role: "user",
-            content: `Analyze this text for scams. Return ONLY valid JSON (no markdown, no explanation): { "isScam": boolean, "confidence": number (0-100), "explanation": string (max 100 chars) }\n\nText: ${text}`,
-            username: "ScamDetector",
+            content: `Analyze this text for MONEY/FINANCIAL scams only (e.g., fake payment requests, cryptocurrency schemes, investment fraud, money theft). Ignore other types of scams. Return ONLY valid JSON (no markdown, no explanation): { "isScam": boolean, "confidence": number (0-100), "explanation": string (max 100 chars) }\n\nText: ${text}`,
+            username: "MoneyScamDetector",
           },
         ],
-        system: "You are a scam detection expert. Return only valid JSON, no markdown or extra text.",
+        system: "You are a financial scam detection expert. Only identify money-related scams (payment theft, crypto fraud, investment schemes, etc). Return only valid JSON, no markdown or extra text.",
         model: "@cf/meta/llama-3-8b-instruct",
       }),
     });
