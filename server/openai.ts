@@ -30,36 +30,50 @@ export async function analyzeText(text: string): Promise<{ isScam: boolean; expl
       return { isScam: false, explanation: "No response from AI", confidence: 0 };
     }
 
-    // Extract JSON from response (may be wrapped in markdown)
-    let jsonStr = aiResponse;
-    const jsonMatch = aiResponse.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      jsonStr = jsonMatch[0];
-    }
+    // Normalize the response (handle escaped newlines)
+    let normalizedResponse = aiResponse.replace(/\\n/g, "\n").replace(/\\"/g, '"');
+    
+    console.log("[AI] Normalized response:", normalizedResponse);
 
+    // Try to parse JSON directly first
     try {
-      const result = JSON.parse(jsonStr);
+      const result = JSON.parse(normalizedResponse);
+      console.log("[AI] Successfully parsed JSON:", result);
       return {
         isScam: result.isScam ?? false,
         explanation: (result.explanation || "").substring(0, 200),
         confidence: Math.min(100, Math.max(0, result.confidence ?? 50)),
       };
-    } catch {
-      const lowerResponse = aiResponse.toLowerCase();
-      const isLikelyScam = (lowerResponse.includes('"isscam": true') || lowerResponse.includes("'isscam': true") || lowerResponse.includes("isscam: true"));
-      
+    } catch (e) {
+      console.log("[AI] Direct parse failed:", e);
+      // Extract JSON from response (may be wrapped in markdown or extra text)
+      let jsonStr = normalizedResponse;
+      const jsonMatch = normalizedResponse.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        jsonStr = jsonMatch[0];
+      }
+
       try {
-        const parsed = JSON.parse(aiResponse);
+        const result = JSON.parse(jsonStr);
+        console.log("[AI] Successfully parsed extracted JSON:", result);
         return {
-          isScam: parsed.isScam ?? isLikelyScam,
-          explanation: (parsed.explanation || aiResponse).substring(0, 200),
-          confidence: Math.min(100, Math.max(0, parsed.confidence ?? (isLikelyScam ? 75 : 0))),
+          isScam: result.isScam ?? false,
+          explanation: (result.explanation || "").substring(0, 200),
+          confidence: Math.min(100, Math.max(0, result.confidence ?? 50)),
         };
-      } catch {
+      } catch (e2) {
+        console.log("[AI] Extracted parse failed:", e2);
+        // Last resort: extract confidence from text
+        const lowerResponse = normalizedResponse.toLowerCase();
+        const isLikelyScam = (lowerResponse.includes('"isscam": true') || lowerResponse.includes("'isscam': true") || lowerResponse.includes("isscam: true"));
+        const confidenceMatch = normalizedResponse.match(/"?confidence"?\s*:\s*(\d+)/i);
+        const extractedConfidence = confidenceMatch ? parseInt(confidenceMatch[1], 10) : (isLikelyScam ? 75 : 0);
+        
+        console.log("[AI] Using fallback - isScam:", isLikelyScam, "confidence:", extractedConfidence);
         return {
           isScam: isLikelyScam,
-          explanation: aiResponse.substring(0, 200),
-          confidence: isLikelyScam ? 75 : 0,
+          explanation: normalizedResponse.substring(0, 200),
+          confidence: Math.min(100, Math.max(0, extractedConfidence)),
         };
       }
     }
