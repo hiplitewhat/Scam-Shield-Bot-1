@@ -47,11 +47,21 @@ export async function analyzeText(text: string): Promise<{ isScam: boolean; expl
     } catch {
       const lowerResponse = aiResponse.toLowerCase();
       const isLikelyScam = (lowerResponse.includes('"isscam": true') || lowerResponse.includes("'isscam': true") || lowerResponse.includes("isscam: true"));
-      return {
-        isScam: isLikelyScam,
-        explanation: aiResponse.substring(0, 200),
-        confidence: isLikelyScam ? 75 : 0,
-      };
+      
+      try {
+        const parsed = JSON.parse(aiResponse);
+        return {
+          isScam: parsed.isScam ?? isLikelyScam,
+          explanation: (parsed.explanation || aiResponse).substring(0, 200),
+          confidence: Math.min(100, Math.max(0, parsed.confidence ?? (isLikelyScam ? 75 : 0))),
+        };
+      } catch {
+        return {
+          isScam: isLikelyScam,
+          explanation: aiResponse.substring(0, 200),
+          confidence: isLikelyScam ? 75 : 0,
+        };
+      }
     }
   } catch (error) {
     console.error("AI Analysis failed:", error);
